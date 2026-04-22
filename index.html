@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>مختبر الفيزياء - وضع التحدي الاحترافي 4.0</title>
+    <style>
+        :root { --accent: #4db8ff; --success: #27ae60; --warning: #ffd700; --quiz: #9b59b6; --bg: #121212; }
+        body { margin: 0; font-family: 'Segoe UI', sans-serif; background: var(--bg); color: white; display: flex; height: 100vh; overflow: hidden; }
+        
+        #side-panel { width: 360px; background: #1e1e1e; padding: 20px; border-left: 2px solid #333; overflow-y: auto; display: flex; flex-direction: column; gap: 15px; }
+        #main-display { flex: 1; position: relative; background: #000; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+        
+        canvas#waveCanvas { width: 95%; height: 45%; border: 1px solid #333; background: #050505; cursor: crosshair; border-radius: 8px; }
+        
+        .control-group { background: #2a2a2a; padding: 12px; border-radius: 8px; border-right: 4px solid var(--accent); }
+        .unit-box { background: #1a4731; padding: 10px; border-radius: 8px; border: 1px solid var(--success); margin-top: 10px; }
+        
+        label { display: block; margin-bottom: 5px; color: var(--accent); font-size: 0.9rem; font-weight: bold; }
+        b { color: var(--warning); }
+        input[type="range"], input[type="number"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+        select { width: 100%; background: #111; color: white; border: 1px solid #444; padding: 8px; border-radius: 4px; }
+
+        #ruler { position: absolute; height: 70px; background: rgba(255, 215, 0, 0.2); border: 2px solid var(--warning); cursor: move; display: none; z-index: 100; backdrop-filter: blur(4px); border-radius: 4px; }
+        .tick { position: absolute; bottom: 0; width: 2px; background: var(--warning); }
+        .tick-num { position: absolute; bottom: 35px; font-size: 11px; color: var(--warning); transform: translateX(-50%); font-weight: bold; }
+
+        .btn { padding: 12px; cursor: pointer; border: none; border-radius: 5px; font-weight: bold; width: 100%; transition: 0.3s; margin-top: 5px; color: white; }
+        .btn-yellow { background: var(--warning); color: #000; }
+        .btn-green { background: var(--success); }
+        .btn-quiz { background: var(--quiz); }
+        
+        #stopwatch { position: absolute; top: 20px; left: 20px; background: #222; padding: 10px 20px; border: 2px solid var(--accent); border-radius: 8px; font-size: 1.5rem; color: var(--accent); font-family: monospace; }
+        #pause-indicator { position: absolute; top: 20px; right: 20px; background: #ff4444; color: white; padding: 5px 15px; border-radius: 20px; display: none; font-weight: bold; }
+        #measure-info { position: absolute; bottom: 20px; right: 20px; color: var(--success); font-weight: bold; background: rgba(0,0,0,0.7); padding: 5px 15px; border-radius: 20px; display: none; }
+
+        #resultModal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); display: none; justify-content: center; align-items: center; z-index: 2000; }
+        .modal-content { background: #1e1e1e; padding: 30px; border-radius: 15px; border: 2px solid var(--success); text-align: center; min-width: 300px; }
+
+        /* تعديل HTML لصندوق التحدي الجديد */
+        #quizBox { display: none; background: #1a1a2e; padding: 15px; border-radius: 8px; border: 2px solid var(--quiz); margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+<div id="side-panel">
+    <h2 style="color: var(--accent); margin-top:0;">🔬 مختبر الأمواج V4.0</h2>
+    
+    <div class="control-group">
+        <label>نوع الموجة:</label>
+        <select id="wave-type" onchange="Lab.waveType = this.value">
+            <option value="transverse">عرضية (قمم وقيعان)</option>
+            <option value="longitudinal">طولية (تضاغط وتخلخل)</option>
+        </select>
+    </div>
+
+    <div class="control-group">
+        <label>السعة (A): <b id="amp-txt">4.0</b> سم</label>
+        <input type="range" id="amp-slider" min="1" max="6" step="0.5" value="4">
+    </div>
+
+    <div class="control-group">
+        <label>التردد (f): <b id="freq-txt">2.0</b> هرتز</label>
+        <input type="range" id="freq-slider" min="0.5" max="4.0" step="0.1" value="2">
+    </div>
+
+    <div class="control-group">
+        <label>سرعة الموجة (v): <b id="speed-txt">20</b> سم/ث</label>
+        <input type="range" id="speed-slider" min="10" max="50" step="5" value="20">
+    </div>
+
+    <div class="unit-box">
+        <div id="formula-display" style="text-align:center; font-family:monospace; font-size: 1.1rem;">
+            λ = <span id="lambda-val" style="color:var(--warning)">--</span> سم | 
+            T = <span id="period-val" style="color:var(--accent)">--</span> ث
+        </div>
+    </div>
+
+    <button class="btn btn-yellow" onclick="toggleRuler()">📏 مسطرة القياس</button>
+    <button class="btn btn-green" onclick="startManualMeasure()">🎯 أداة القياس اليدوي</button>
+    <button class="btn btn-quiz" onclick="toggleQuiz()">🧪 تحدي القياس</button>
+
+    <div id="quizBox">
+        <div style="background:#9b59b6; padding:5px; border-radius:5px; margin-bottom:10px; text-align:center; font-weight:bold;">
+            ⚡ تحدي القانون: $v = \lambda \times f$
+        </div>
+            
+        <div style="background:#0f0f1a; padding:10px; border-radius:5px; margin-bottom:10px; border: 1px solid #333;">
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:5px; text-align:center; font-size: 0.9rem;">
+                <div style="color:#aaa">السرعة (v)</div>
+                <div id="quiz-v">20 سم/ث</div>
+                <div style="color:#aaa">التردد (f)</div>
+                <div id="quiz-f">2.0 هرتز</div>
+                <div style="color:#aaa">الطول الموجي (λ)</div>
+                <div id="quiz-lambda">??? <span style="color:#ffd700">(مطلوب)</span></div>
+            </div>
+        </div>
+            
+        <label id="quiz-input-label">أدخل الطول الموجي (λ):</label>
+        <input type="number" id="quizAnswer" step="0.1" placeholder="القيمة..." style="background:#111; color:white; border:1px solid #9b59b6; padding:8px; margin:10px 0; border-radius:4px;">
+            
+        <button class="btn btn-quiz" onclick="checkAnswer()">تحقق من الحل</button>
+        <button class="btn" style="background:#444; margin-top:5px;" onclick="newQuiz()">سؤال جديد</button>
+            
+        <div id="quizResult" style="margin-top:10px; font-weight:bold; text-align:center; display:none;"></div>
+    </div>
+</div>
+
+<div id="main-display">
+    <div id="stopwatch">⏱️ <span id="timer-val">00:00</span></div>
+    <div id="pause-indicator">⏸️ الحركة متوقفة</div>
+    <div id="measure-info">استخدم الأدوات الجانبية للقياس أو التحدي...</div>
+    <div id="ruler"></div>
+    <canvas id="waveCanvas"></canvas>
+</div>
+
+<div id="resultModal">
+    <div class="modal-content">
+        <h2 style="color:var(--success)">📐 نتيجة القياس اليدوي</h2>
+        <div id="measureResult" style="font-size: 3.5rem; margin: 20px 0; color: white;">0.0 سم</div>
+        <button class="btn btn-green" onclick="closeModal()" style="width: auto; padding: 10px 50px;">إغلاق وإكمال الحركة</button>
+    </div>
+</div>
+
+<script>
+    const Lab = {
+        canvas: document.getElementById('waveCanvas'),
+        ctx: document.getElementById('waveCanvas').getContext('2d'),
+        scale: 15,
+        time: 0,
+        isPaused: false,
+        waveType: 'transverse',
+        startTime: Date.now(),
+        drag: false,
+        measureMode: false,
+        points: []
+    };
+
+    // --- متغيرات التحدي الجديدة ---
+    let quizMode = 'lambda'; 
+    let quizValues = {}; 
+
+    function toggleQuiz() {
+        const box = document.getElementById('quizBox');
+        if(box.style.display === 'none' || box.style.display === '') {
+            box.style.display = 'block';
+            newQuiz(); 
+        } else {
+            box.style.display = 'none';
+        }
+    }
+
+    function newQuiz() {
+        const modes = ['lambda', 'f', 'v'];
+        quizMode = modes[Math.floor(Math.random() * modes.length)];
+        
+        const f = parseFloat(document.getElementById('freq-slider').value);
+        const v = parseFloat(document.getElementById('speed-slider').value);
+        const lambda = parseFloat((v / f).toFixed(1));
+        
+        quizValues = { f, v, lambda };
+        const reqSpan = ' <span style="color:#ffd700">(مطلوب)</span>';
+
+        if(quizMode === 'lambda') {
+            document.getElementById('quiz-v').innerText = v + " سم/ث";
+            document.getElementById('quiz-f').innerText = f.toFixed(1) + " هرتز";
+            document.getElementById('quiz-lambda').innerHTML = "???" + reqSpan;
+            document.getElementById('quiz-input-label').innerText = "احسب الطول الموجي (λ):";
+        }
+        else if(quizMode === 'f') {
+            document.getElementById('quiz-v').innerText = v + " سم/ث";
+            document.getElementById('quiz-f').innerHTML = "???" + reqSpan;
+            document.getElementById('quiz-lambda').innerText = lambda + " سم";
+            document.getElementById('quiz-input-label').innerText = "احسب التردد (f):";
+        }
+        else if(quizMode === 'v') {
+            document.getElementById('quiz-v').innerHTML = "???" + reqSpan;
+            document.getElementById('quiz-f').innerText = f.toFixed(1) + " هرتز";
+            document.getElementById('quiz-lambda').innerText = lambda + " سم";
+            document.getElementById('quiz-input-label').innerText = "احسب السرعة (v):";
+        }
+        
+        document.getElementById('quizAnswer').value = '';
+        document.getElementById('quizResult').style.display = 'none';
+    }
+
+    function checkAnswer() {
+        const userAnswer = parseFloat(document.getElementById('quizAnswer').value);
+        const res = document.getElementById('quizResult');
+        res.style.display = 'block';
+        res.style.padding = '10px';
+        res.style.borderRadius = '4px';
+        
+        let correctValue = 0;
+        if(quizMode === 'lambda') correctValue = quizValues.v / quizValues.f;
+        else if(quizMode === 'f') correctValue = quizValues.v / quizValues.lambda;
+        else if(quizMode === 'v') correctValue = quizValues.f * quizValues.lambda;
+        
+        if(Math.abs(userAnswer - correctValue) < 0.2) {
+            res.innerHTML = '✅ إجابة صحيحة! أحسنت تطبيق القانون';
+            res.style.backgroundColor = 'rgba(39, 174, 96, 0.3)';
+            res.style.color = '#27ae60';
+        } else {
+            res.innerHTML = `❌ خطأ. الإجابة الصحيحة تقريباً = ${correctValue.toFixed(1)}`;
+            res.style.backgroundColor = 'rgba(255, 0, 0, 0.2)';
+            res.style.color = '#ff6b6b';
+        }
+    }
+
+    function closeModal() {
+        document.getElementById('resultModal').style.display = 'none';
+        Lab.isPaused = false;
+        document.getElementById('pause-indicator').style.display = 'none';
+    }
+
+    function startManualMeasure() {
+        Lab.measureMode = true;
+        Lab.isPaused = true;
+        Lab.points = [];
+        document.getElementById('measure-info').style.display = 'block';
+        document.getElementById('pause-indicator').style.display = 'block';
+    }
+
+    function initRuler() {
+        const ruler = document.getElementById('ruler');
+        ruler.innerHTML = '';
+        for (let cm = 0; cm <= 35; cm++) {
+            const px = cm * Lab.scale;
+            const tick = document.createElement('div');
+            tick.className = 'tick'; tick.style.left = px + 'px';
+            if (cm % 5 === 0 && cm > 0) {
+                tick.style.height = '30px';
+                const n = document.createElement('div');
+                n.className = 'tick-num'; n.innerText = cm + ' سم';
+                n.style.left = px + 'px'; ruler.appendChild(n);
+            } else { tick.style.height = '12px'; }
+            ruler.appendChild(tick);
+        }
+        ruler.style.width = (35 * Lab.scale) + 'px';
+    }
+
+    function toggleRuler() {
+        Lab.isPaused = !Lab.isPaused;
+        document.getElementById('ruler').style.display = Lab.isPaused ? 'block' : 'none';
+        document.getElementById('pause-indicator').style.display = Lab.isPaused ? 'block' : 'none';
+    }
+
+    Lab.canvas.onclick = (e) => {
+        if (!Lab.measureMode) return;
+        const rect = Lab.canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        Lab.points.push(x);
+        if (Lab.points.length === 2) {
+            const dist = (Math.abs(Lab.points[1] - Lab.points[0]) / Lab.scale).toFixed(1);
+            document.getElementById('measureResult').innerText = dist + " سم";
+            document.getElementById('resultModal').style.display = 'flex';
+            Lab.measureMode = false;
+            document.getElementById('measure-info').style.display = 'none';
+        }
+    };
+
+    const rulerEl = document.getElementById('ruler');
+    rulerEl.onmousedown = (e) => { Lab.drag = true; Lab.offX = e.offsetX; Lab.offY = e.offsetY; };
+    window.onmousemove = (e) => { if(Lab.drag) { rulerEl.style.left = (e.clientX - Lab.offX) + 'px'; rulerEl.style.top = (e.clientY - Lab.offY) + 'px'; }};
+    window.onmouseup = () => Lab.drag = false;
+
+    function animate() {
+        const { canvas, ctx, scale } = Lab;
+        canvas.width = canvas.clientWidth; canvas.height = canvas.clientHeight;
+        const A = parseFloat(document.getElementById('amp-slider').value);
+        const f = parseFloat(document.getElementById('freq-slider').value);
+        const v = parseFloat(document.getElementById('speed-slider').value);
+        const lambda_cm = v / f;
+        const L_px = lambda_cm * scale;
+
+        document.getElementById('amp-txt').innerText = A.toFixed(1);
+        document.getElementById('freq-txt').innerText = f.toFixed(1);
+        document.getElementById('speed-txt').innerText = v;
+        document.getElementById('lambda-val').innerText = lambda_cm.toFixed(1);
+        document.getElementById('period-val').innerText = (1/f).toFixed(2);
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        if (Lab.waveType === 'transverse') {
+            ctx.beginPath(); ctx.strokeStyle = '#4db8ff'; ctx.lineWidth = 3;
+            for (let x = 0; x < canvas.width; x++) {
+                const y = (A * scale) * Math.sin((2 * Math.PI * x / L_px) - (2 * Math.PI * f * Lab.time));
+                if (x === 0) ctx.moveTo(x, canvas.height/2 + y);
+                else ctx.lineTo(x, canvas.height/2 + y);
+            }
+            ctx.stroke();
+        } 
+        else {
+            for(let x = 0; x < canvas.width; x += 8) {
+                const phase = (2 * Math.PI * x / L_px) - (2 * Math.PI * f * Lab.time);
+                const sinPhase = Math.sin(phase);
+                const disp = sinPhase * A * 12;
+                let lineColor = sinPhase > 0.3 ? '#ffaa00' : (sinPhase < -0.3 ? '#4db8ff' : '#aaaaaa');
+                ctx.beginPath();
+                ctx.strokeStyle = lineColor; ctx.lineWidth = 2;
+                ctx.moveTo(x + disp, canvas.height/2 - 25);
+                ctx.lineTo(x + disp, canvas.height/2 + 25);
+                ctx.stroke();
+            }
+        }
+
+        if(!Lab.isPaused) {
+            Lab.time += 0.016;
+            let elapsed = Math.floor((Date.now() - Lab.startTime) / 1000);
+            document.getElementById('timer-val').innerText = 
+                Math.floor(elapsed/60).toString().padStart(2,'0') + ":" + 
+                (elapsed%60).toString().padStart(2,'0');
+        }
+        requestAnimationFrame(animate);
+    }
+
+    initRuler(); animate();
+</script>
+</body>
+</html>
